@@ -1,0 +1,73 @@
+version: '3.8'
+
+services:
+  driftqi-api:
+    image: node:20-alpine
+    working_dir: /opt/projects/driftqi
+    volumes:
+      - /opt/projects/driftqi:/opt/projects/driftqi
+    command: >
+      sh -c "npm install --omit=dev && npm start"
+    environment:
+      NODE_ENV: "production"
+      PORT: "4000"
+      TIMEZONE: "America/La_Paz"
+      WEBHOOK_SECRET: "S3cret0Dr1ftq1P4r4l0sqrd3lbnb"
+      REDIS_URL: "redis://driftqi-redis:6379/0"
+      QR_TTL_SEC: "604800"
+      BNB_QR_TTL_SEC: "604800"
+      # --- BNB config (Esqueleto) ---
+      BNB_SIMULATE: "true"             # ← en producción pon "false"
+      BNB_INSECURE: "false"            # "true" solo si dev de BNB usa cert self-signed
+      BNB_BASE_URL: ""                 # ej: https://sandbox.bnb.com.bo/PortalBNB/Api/...
+      BNB_CLIENT_ID: ""
+      BNB_CLIENT_SECRET: ""
+      BNB_ACCOUNT_ID: ""
+      BNB_AUTHORIZATION_ID: ""
+      BNB_ROUTE_TOKEN: ""              # ej: /Security/Token
+      BNB_ROUTE_QR_CREATE: ""          # ej: /Payments/QR/Create
+      BNB_ROUTE_QR_STATUS: ""          # ej: /Payments/QR/Status
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      placement:
+        constraints:
+          - node.role == manager
+      labels:
+        - "traefik.enable=true"
+        - "traefik.http.routers.driftqi.rule=Host(`driftqi.kurukin.com`)"
+        - "traefik.http.routers.driftqi.entrypoints=websecure"
+        - "traefik.http.routers.driftqi.tls=true"
+        - "traefik.http.routers.driftqi.tls.certresolver=le"
+        - "traefik.http.services.driftqi.loadbalancer.server.port=4000"
+    networks:
+      - general_network
+      - traefik_public
+    depends_on:
+      - driftqi-redis
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:4000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  driftqi-redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "no"]
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      placement:
+        constraints:
+          - node.role == manager
+    networks:
+      - general_network
+
+networks:
+  general_network:
+    external: true
+  traefik_public:
+    external: true

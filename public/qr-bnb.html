@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>DriftQI — Demo QR BNB (Simulate)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; }
+    .row { display: flex; gap: 24px; align-items: flex-start; }
+    .card { border: 1px solid #ddd; border-radius: 8px; padding: 16px; }
+    img { width: 260px; height: 260px; image-rendering: pixelated; }
+    pre { background: #f7f7f7; padding: 12px; overflow: auto; max-height: 260px; }
+    button { padding: 8px 12px; }
+    label { display:block; margin-top:8px; }
+    input { padding:6px 8px; width: 200px; }
+    .status { font-weight: 700; }
+  </style>
+</head>
+<body>
+  <h1>DriftQI — Demo QR BNB (Simulate)</h1>
+
+  <div class="card">
+    <label>Monto (BOB)</label>
+    <input id="amount" type="number" value="130" min="1" step="1" />
+    <label>Glosa</label>
+    <input id="gloss" type="text" value="BNB Sim" />
+    <div style="margin-top:12px;">
+      <button id="btnCreate">Crear QR BNB</button>
+    </div>
+  </div>
+
+  <div class="row" style="margin-top:16px;">
+    <div class="card">
+      <div><strong>ID:</strong> <span id="qrid">—</span></div>
+      <div><strong>Estado:</strong> <span class="status" id="status">—</span></div>
+      <div style="margin-top:8px;"><img id="qrimg" alt="QR" /></div>
+      <div style="margin-top:8px;">
+        <small>Imagen: <code>/bnb/qr/&lt;id&gt;/image</code></small>
+      </div>
+    </div>
+    <div class="card" style="flex:1;">
+      <div><strong>Respuesta</strong></div>
+      <pre id="out">—</pre>
+    </div>
+  </div>
+
+  <script>
+    const apiBase = location.origin;
+    let pollHandle = null;
+    function stopPoll(){ if (pollHandle) { clearInterval(pollHandle); pollHandle = null; } }
+
+    async function createQR() {
+      stopPoll();
+      const amount = Number(document.getElementById('amount').value || 0);
+      const gloss = document.getElementById('gloss').value || '';
+
+      const res = await fetch(apiBase + '/bnb/qr', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ amount, currency: 'BOB', singleUse: true, gloss })
+      });
+      const data = await res.json();
+      document.getElementById('out').textContent = JSON.stringify(data, null, 2);
+      if (!data.ok) return;
+
+      const id = data.record.id;
+      document.getElementById('qrid').textContent = id;
+      document.getElementById('status').textContent = data.record.status;
+      document.getElementById('qrimg').src = apiBase + '/bnb/qr/' + id + '/image';
+
+      pollHandle = setInterval(async () => {
+        const sres = await fetch(apiBase + '/bnb/qr/' + id + '/status');
+        const sdata = await sres.json();
+        document.getElementById('status').textContent = sdata?.record?.status || '—';
+      }, 3000);
+    }
+
+    document.getElementById('btnCreate').addEventListener('click', createQR);
+  </script>
+</body>
+</html>
